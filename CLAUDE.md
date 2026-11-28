@@ -76,3 +76,44 @@ A `Timer.publish(every: 10, ...)` in `FrejView` drives a `@State now: Date`. The
 ## API
 
 Open-Meteo (`https://api.open-meteo.com/v1/forecast`), no auth, called with `timezone=auto&timeformat=unixtime` and `past_days=1`. Requested hourly fields: `temperature_2m, precipitation, weathercode, cloudcover, windspeed_10m, uv_index`. Daily: `sunrise, sunset`. The 1-hour cache is per-location and lives only in memory (`lastFetchedByLocation`) — a fresh launch always re-fetches.
+
+## Android
+
+The same Swift sources are compiled for Android with [Skip](https://skip.dev) in Fuse (native) mode, as in the Levels project: Swift is cross-compiled with the Swift SDK for Android and SwiftUI is rendered through Jetpack Compose. The iOS app still builds from `Frej.xcodeproj`, which knows nothing about the package.
+
+- `Package.swift` (root) has a `Frej` target with `path: "Frej"` and an explicit `sources:` list. A new shared source file must be added to **both** the Xcode target and that list. `Frej/SkipRoot.swift` holds the bridged root view and app delegate that `Android/app/src/main/kotlin/Main.kt` starts from; `Skip.env` holds the shared name, id (`net.kodare.sunhail`) and version.
+- Platform splits use `#if os(Android)`. Skip lacks several APIs Frej uses, with stand-ins compiled only on Android:
+  - `Canvas` (most of the dial): `Frej/AndroidCanvas.swift` records the drawing into a display list that `Frej/Skip/DisplayListCanvas.kt` replays on a Compose canvas. Paths drawn in a Canvas are built as `CanvasPath` (a typealias for `Path` on iOS), because Skip's `Path` can't be read back.
+  - CoreLocation, `CLGeocoder`, the bit of Combine used for locations, `TimelineView`, `#colorLiteral` and reading a `Color`'s components: `Frej/AndroidSupport.swift`. Location and geocoding use the platform `LocationManager` and `Geocoder` (no Google Play services) in `Frej/Skip/AndroidLocation.kt`. Android's geocoder has no locality in Sweden and the UK, so the town is taken from the formatted address there.
+  - Skip has no `ObservableObject`/`@StateObject` (so `UserSettings` is `@Observable`), no `@Entry`, `NavigationView`, `EditButton`, `contentShape` or previews, and can't bridge `private` `@State`.
+- `Frej/Skip/*.kt` is copied into the module's Gradle project (package `frej.module`) and called from `#if SKIP` blocks, which Skip transpiles to Kotlin.
+
+**Unreleased Skip fixes:** `Package.swift` depends on local checkouts `../skip` and `../skip-fuse-ui` (siblings of this repo) that carry fixes not yet released upstream (PRs from the `boxed` forks):
+- `CGAffineTransform.concatenating` applied its transforms in reverse order, which misplaced the moon's lit phase.
+- `CGPoint`/`CGSize`/`CGRect` were ambiguous in files importing Foundation alongside SwiftUI.
+- Native Swift calling internal members of `#if SKIP` code crashed at launch, because Kotlin mangles internal JVM names.
+
+The local `skip` only takes effect with `SKIPLOCAL=""`, which builds Skip's transpiler from source; without it the prebuilt one is used and the app crashes at launch. Switch back to the released packages once a Skip release contains the fixes.
+
+Toolchain as in Levels: Skip via Homebrew, swiftly with the Swift version in `.swift-version`, JDK 21, Android SDK with NDK.
+
+```sh
+export SKIPLOCAL="" PATH=~/.swiftly/bin:$PATH JAVA_HOME=/opt/homebrew/opt/openjdk@21 ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+gradle -p Android assembleDebug     # APKs land in .build/Android/app/outputs/apk/
+SKIP_EXPORT_ARCHS=aarch64 gradle -p Android assembleRelease   # 64-bit ARM only, for installing on a phone
+adb install -r .build/Android/app/outputs/apk/release/app-release.apk
+adb shell am start -n net.kodare.sunhail/frej.module.MainActivity
+```
+
+Release builds compile everything for three ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`), so they are slow; `SKIP_EXPORT_ARCHS` limits that for local installs. The 32-bit `armeabi-v7a` build is where 64-bit integer literals overflow `Int`. Without `Android/app/keystore.properties` release builds are signed with the debug key.
+
+On the emulator, the fused location provider only asks for network accuracy, so `geo fix` (GPS) doesn't reach the app. Inject a location into the fused provider instead:
+
+```sh
+adb shell appops set com.android.shell android:mock_location allow
+adb shell cmd location providers add-test-provider fused
+adb shell cmd location providers set-test-provider-enabled fused true
+adb shell cmd location providers set-test-provider-location fused --location 59.33,18.07 --accuracy 50
+```
+
+Swift's `print` doesn't reach logcat. Native crashes show up in `adb logcat -b crash` with the Swift fatal error as `Abort message:`.

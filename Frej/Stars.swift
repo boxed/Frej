@@ -1,13 +1,26 @@
 import Foundation
 import SwiftUI
-import GameplayKit
 
 struct RandomNumberGeneratorWithSeed: RandomNumberGenerator {
-    init(seed: Int) { srand48(seed) }
+    // Int64, since the seeds don't fit in the 32 bit Int of armeabi-v7a Android phones. srand48 takes a C long, which is
+    // 32 bits there, so they get a different (but still fixed) star field; 64 bit platforms are unaffected.
+    init(seed: Int64) { srand48(Int(truncatingIfNeeded: seed)) }
     func next() -> UInt64 { return UInt64(drand48() * Double(UInt64.max)) }
 }
 
-func addStar(p: inout Path, s: CGFloat, x: CGFloat, y: CGFloat) {
+// Implemented by Path, and by CanvasPath on Android, where it is a type of its own
+protocol StarPath {
+    mutating func move(to p: CGPoint)
+    mutating func addLine(to p: CGPoint)
+    mutating func closeSubpath()
+}
+
+extension Path: StarPath {}
+#if os(Android)
+extension CanvasPath: StarPath {}
+#endif
+
+func addStar<P: StarPath>(p: inout P, s: CGFloat, x: CGFloat, y: CGFloat) {
     p.move(to:    CGPoint(x: x + (-0.35 + 0.32965) * s, y: y + (-0.15 + 0.10699)*s))
     p.addLine(to: CGPoint(x: x + (-0.35 + 0.32252) * s, y: y + (-0.15 + 0.12787)*s))
     p.addLine(to: CGPoint(x: x + (-0.35 + 0.2995 ) * s, y: y + (-0.15 + 0.12789)*s))
@@ -47,8 +60,10 @@ struct Stars: Shape {
 }
 
 
+#if !os(Android)
 struct Previews_Stars_Previews: PreviewProvider {
     static var previews: some View {
         Stars().fill(Color.white).preferredColorScheme(ColorScheme.dark)
     }
 }
+#endif

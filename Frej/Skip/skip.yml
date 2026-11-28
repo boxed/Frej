@@ -1,0 +1,4 @@
+# Skip configuration for the Frej module (Android build only).
+# This is a natively-compiled Skip Fuse module.
+skip:
+  mode: 'native'

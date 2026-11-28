@@ -1,6 +1,8 @@
 import Foundation
 import SwiftUI
+#if canImport(CoreLocation)
 import CoreLocation
+#endif
 
 private let moon_bg_color = Color(#colorLiteral(red: 0.2549019754, green: 0.2745098174, blue: 0.3019607961, alpha: 1))
 private let moon_slice_color = Color(#colorLiteral(red: 0.7179528061, green: 0.7179528061, blue: 0.7179528061, alpha: 1))
@@ -373,6 +375,7 @@ struct Moon: View {
 }
 
 
+#if !os(Android)
 struct Previews_Moon_Previews: PreviewProvider {
     static var previews: some View {
         // Sollentuna
@@ -386,7 +389,9 @@ struct Previews_Moon_Previews: PreviewProvider {
         }.preferredColorScheme(ColorScheme.dark)
     }
 }
+#endif
 
+#if !os(Android)
 struct Previews_Moon_Eclipse_Previews: PreviewProvider {
     static var previews: some View {
         // Sollentuna, through the total lunar eclipse of 2025-03-14
@@ -400,3 +405,4 @@ struct Previews_Moon_Eclipse_Previews: PreviewProvider {
         }.preferredColorScheme(ColorScheme.dark)
     }
 }
+#endif

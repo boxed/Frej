@@ -704,6 +704,7 @@ struct SnowClouds: Shape {
     }
 }
 
+#if !os(Android)
 struct Previews_Icons_Previews: PreviewProvider {
     static var previews: some View {
         VStack {
@@ -718,3 +719,4 @@ struct Previews_Icons_Previews: PreviewProvider {
         }.frame(width: 100)
     }
 }
+#endif

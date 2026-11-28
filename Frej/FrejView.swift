@@ -1,6 +1,19 @@
 import SwiftUI
+#if canImport(CoreLocation)
 import CoreLocation
+#endif
+#if canImport(Combine)
 import Combine
+#endif
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+#if os(Android)
+import SkipFuse
+#else
+// Paths drawn in a Canvas. On Android this is a stand-in that can be sent to Compose, see AndroidCanvas.swift.
+typealias CanvasPath = Path
+#endif
 
 extension Collection {
     subscript(safe index: Index) -> Element? {
@@ -228,7 +241,7 @@ struct ColoredRays: View {
                     lineWidth = lineWidthCenter + (lineWidthAfter - lineWidthCenter) * CGFloat(ratio)
                 }
 
-                var path = Path()
+                var path = CanvasPath()
                 path.move(to: CGPoint(x: x, y: y))
                 path.addLine(to: CGPoint(x: x2, y: y2))
 
@@ -238,9 +251,17 @@ struct ColoredRays: View {
     }
 }
 
+// Whether rain and snow fall, set from the user's settings. Off by default, so the widget and tests draw still drops.
+// Spelled out rather than with @Entry, which Skip doesn't have.
+private struct AnimatePrecipitationKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
-    // Whether rain and snow fall, set from the user's settings. Off by default, so the widget and tests draw still drops.
-    @Entry var animatePrecipitation = false
+    var animatePrecipitation: Bool {
+        get { self[AnimatePrecipitationKey.self] }
+        set { self[AnimatePrecipitationKey.self] = newValue }
+    }
 }
 
 // Rain or snow falling from the cloud towards the dial, as evenly spaced rays of drops. Rain drops are small teardrops
@@ -271,8 +292,8 @@ struct Precipitation: View {
         return heavinessCenter + (heavinessAfter - heavinessCenter) * (progress - 0.5) * 2
     }
 
-    @Environment(\.animatePrecipitation) private var animate
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.animatePrecipitation) var animate
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
         let paused = !animate || reduceMotion
@@ -316,7 +337,7 @@ struct Precipitation: View {
     func draw(context: GraphicsContext, size: CGSize, time: Double) {
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         let scale = size.height / 350
-        var path = Path()
+        var path = CanvasPath()
         for (ray, degree) in rayDegrees().enumerated() {
             let heaviness = heaviness(at: degree)
             var outer = size.height / a
@@ -426,7 +447,7 @@ struct StarRays: View {
                 let sx = x2 + (x - x2) * r
                 let sy = y2 + (y - y2) * r
 
-                var p = Path()
+                var p = CanvasPath()
                 addStar(p: &p, s: 70.0 * s, x: sx, y: sy)
                 context.fill(p, with: .color(Color.white.opacity(opacity)))
             }
@@ -444,8 +465,8 @@ struct LightningStrikes: View {
     var end_degree = 360.0
     var seed = 0
 
-    @Environment(\.animatePrecipitation) private var animate
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.animatePrecipitation) var animate
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
         let paused = !animate || reduceMotion
@@ -491,13 +512,13 @@ struct LightningStrikes: View {
                     y: center.y + u.y * (p.x - outer) + v.y * p.y
                 )
             }
-            func path(_ points: [CGPoint]) -> Path {
-                Path { $0.addLines(points.map(point)) }
+            func path(_ points: [CGPoint]) -> CanvasPath {
+                CanvasPath { $0.addLines(points.map(point)) }
             }
 
             let channel = lightningChannel(length: length, key: Int(lightningRandom(seed, slot, strike, 5) * 1e9))
             let main = path(channel.main)
-            var branches = Path()
+            var branches = CanvasPath()
             if branched {
                 for branch in channel.branches {
                     branches.addPath(path(branch))
@@ -506,7 +527,7 @@ struct LightningStrikes: View {
 
             var context = context
             context.opacity = brightness
-            func stroke(_ path: Path, _ color: Color, _ width: CGFloat) {
+            func stroke(_ path: CanvasPath, _ color: Color, _ width: CGFloat) {
                 context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width * scale, lineCap: .round, lineJoin: .round))
             }
             // black outline, so the bolts stand out from the rain, then the white-hot core of the main channel
@@ -710,6 +731,9 @@ struct RGBA {
     var red, green, blue, alpha: CGFloat
 
     init(_ color: Color) {
+        #if os(Android)
+        (red, green, blue, alpha) = colorComponents(color)
+        #else
         red = 0; green = 0; blue = 0; alpha = 0
         if let srgb = UIColor(color).cgColor.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil) {
             let components = srgb.components ?? [0, 0, 0, 1]
@@ -718,6 +742,7 @@ struct RGBA {
             blue = components.count > 2 ? components[2] : 0
             alpha = components.count > 3 ? components[3] : 1
         }
+        #endif
     }
 
     func blended(with other: RGBA, ratio: Double) -> Color {
@@ -956,9 +981,16 @@ func color_from_temperature(_ temp: Float) -> Color {
     return temperature_color_stops.last!.1
 }
 
-// Draws text centered on a point, with its frame snapped to the pixel grid the way a Text view's is, so it renders as
-// crisply as one
-func drawSnapped(_ text: Text, centeredAt center: CGPoint, in context: GraphicsContext) {
+// Draws text in the system font centered on a point, with its frame snapped to the pixel grid the way a Text view's is,
+// so it renders as crisply as one
+func drawSnapped(_ string: String, fontSize: CGFloat, color: Color, centeredAt center: CGPoint, in context: GraphicsContext) {
+    #if os(Android)
+    context.drawText(string, fontSize: fontSize, color: color, centeredAt: center)
+    #else
+    // verbatim, since a localized Text looks itself up in the string tables, which is most of its cost
+    let text = Text(verbatim: string)
+        .font(Font.system(size: fontSize))
+        .foregroundColor(color)
     let resolved = context.resolve(text)
     let scale = context.environment.displayScale
     let size = resolved.measure(in: CGSize(width: CGFloat.infinity, height: .infinity))
@@ -967,6 +999,7 @@ func drawSnapped(_ text: Text, centeredAt center: CGPoint, in context: GraphicsC
         y: ((center.y - size.height / 2) * scale).rounded() / scale
     )
     context.draw(resolved, at: origin, anchor: .topLeading)
+    #endif
 }
 
 // The temperature of each hour around the outside of the dial. All the labels are drawn in one Canvas, which is about
@@ -994,7 +1027,7 @@ struct Temperatures : View {
             #else
             let iconSize = frame.height / 5.0
             #endif
-            let font = Font.system(size: iconSize / 3.2)
+            let fontSize = iconSize / 3.2
 
             for (id, weather) in weather.enumerated() {
                 guard let weather else { continue }
@@ -1002,11 +1035,13 @@ struct Temperatures : View {
                 let size : CGFloat = frame.height * 0.45
                 let x: CGFloat = sin(radians) * size + frame.width / 2 - 2 + 3
                 let y: CGFloat = cos(radians) * size + frame.height / 2 - 2 + 4
-                // verbatim, since a localized Text looks itself up in the string tables, which is most of its cost
-                let text = Text(verbatim: "\(self.temperature(weather: weather))°")
-                    .font(font)
-                    .foregroundColor(color_from_temperature(weather.apparentTemperature))
-                drawSnapped(text, centeredAt: CGPoint(x: x, y: y), in: context)
+                drawSnapped(
+                    "\(self.temperature(weather: weather))°",
+                    fontSize: fontSize,
+                    color: color_from_temperature(weather.apparentTemperature),
+                    centeredAt: CGPoint(x: x, y: y),
+                    in: context
+                )
             }
         }
     }
@@ -1024,10 +1059,7 @@ struct HourLabels : View {
                 let size : CGFloat = frame.height * 0.225
                 let x = sin(radians) * size + frame.width / 2
                 let y = cos(radians) * size + frame.height / 2
-                let text = Text(verbatim: "\(hour)")
-                    .foregroundColor(dial_gray)
-                    .font(Font.system(size: frame.height / 25.0))
-                drawSnapped(text, centeredAt: CGPoint(x: x, y: y), in: context)
+                drawSnapped("\(hour)", fontSize: frame.height / 25.0, color: dial_gray, centeredAt: CGPoint(x: x, y: y), in: context)
             }
         }
     }
@@ -1102,7 +1134,7 @@ struct CloudRims: View {
                 }
 
                 // The visible pieces of the rim, stroked together
-                var rim = Path()
+                var rim = CanvasPath()
                 let step: CGFloat = 4.0.degreesToRadians
                 var angle = circle.outward - cloud_rim_extent.degreesToRadians
                 while angle < circle.outward + cloud_rim_extent.degreesToRadians {
@@ -1139,7 +1171,7 @@ struct CloudShadow: View {
             func angle(_ degree: Double) -> Angle { .degrees(degree - 90) }
 
             var stops: [Gradient.Stop] = []
-            var path = Path()
+            var path = CanvasPath()
             var runStart: Double? = nil
             for id in shades.indices {
                 guard let shade = shades[id] else { continue }
@@ -1475,7 +1507,7 @@ struct Foo : View {
     var useApparentTemperature: Bool = false
     var loadState: LoadState = .loaded
     var onRetry: () -> Void = {}
-    @State private var pulsePhase: Double = 0
+    @State var pulsePhase: Double = 0
 
     var body: some View {
         // Only signal loading/error visually when we have no data to show yet.
@@ -1644,21 +1676,22 @@ struct Foo : View {
     }
 }
 
-class UserSettings: ObservableObject {
-    @Published var hasChosenUnit: Bool {
+@Observable
+class UserSettings {
+    var hasChosenUnit: Bool {
         didSet {
             UserDefaults.standard.set(hasChosenUnit, forKey: "hasChosenUnit")
         }
     }
 
-    @Published var unit: String {
+    var unit: String {
         didSet {
             UserDefaults.standard.set(unit, forKey: "unit")
             mirrorSettingsToSharedStore()
         }
     }
 
-    @Published var savedLocations: [SavedLocation] {
+    var savedLocations: [SavedLocation] {
         didSet {
             if let encoded = try? JSONEncoder().encode(savedLocations) {
                 UserDefaults.standard.set(encoded, forKey: "savedLocations")
@@ -1668,26 +1701,26 @@ class UserSettings: ObservableObject {
         }
     }
 
-    @Published var selectedLocationIndex: Int {
+    var selectedLocationIndex: Int {
         didSet {
             UserDefaults.standard.set(selectedLocationIndex, forKey: "selectedLocationIndex")
         }
     }
 
-    @Published var showUVRays: Bool {
+    var showUVRays: Bool {
         didSet {
             UserDefaults.standard.set(showUVRays, forKey: "showUVRays")
             mirrorSettingsToSharedStore()
         }
     }
 
-    @Published var animatePrecipitation: Bool {
+    var animatePrecipitation: Bool {
         didSet {
             UserDefaults.standard.set(animatePrecipitation, forKey: "animatePrecipitation")
         }
     }
 
-    @Published var useApparentTemperature: Bool {
+    var useApparentTemperature: Bool {
         didSet {
             UserDefaults.standard.set(useApparentTemperature, forKey: "useApparentTemperature")
             mirrorSettingsToSharedStore()
@@ -1734,7 +1767,7 @@ enum LoadState {
 
 struct FrejView: View {
     @State var now: Date = Date()
-    @StateObject var locationProvider = LocationProvider()
+    @State var locationProvider = LocationProvider()
     @State var coordinate: CLLocationCoordinate2D?
     @State var weatherByLocation: [UUID: [Date: Weather]] = [:]
     @State var sunriseByLocation: [UUID: [NaiveDate: Date]] = [:]
@@ -1751,7 +1784,7 @@ struct FrejView: View {
     @State var gpsLocation: SavedLocation?
     @State var dragOffset: CGFloat = 0
     @State var selectedDay: Int = 0
-    @ObservedObject var userSettings = UserSettings()
+    @State var userSettings = UserSettings()
     @State var weatherSource: WeatherSource = .real
 
     var allLocations: [SavedLocation] {
@@ -1789,13 +1822,9 @@ struct FrejView: View {
         loadStateByLocation[id] ?? .idle
     }
 
-    let timer = Timer.publish(
-        // seconds
-        every: 10, // 0.05 to get a smooth second counter
-        on: .main,
-        in: .common
-    ).autoconnect()
-        // .background(Rectangle().fill(Color.black))
+    // How often the clock hands move, in seconds. 0.05 gives a smooth second counter.
+    let tickInterval = 10.0
+
     var body: some View {
         if showUnitChooser {
             VStack {
@@ -1916,7 +1945,9 @@ struct FrejView: View {
                                 }
                             }
                             .clipped()
+                            #if !os(Android)
                             .contentShape(Rectangle())
+                            #endif
                             .gesture(
                                 DragGesture()
                                     .onChanged { value in
@@ -2035,11 +2066,14 @@ struct FrejView: View {
                 fetchWeather()
                 fetchKnownLocations()
             }
-            .onReceive(timer) { input in
-                now = input
-                if now.distance(to: timeOfData) > 60 * 60 {
-                    timeOfData = now
-                    fetchWeather()
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: UInt64(tickInterval * 1e9))
+                    now = Date()
+                    if now.distance(to: timeOfData) > 60 * 60 {
+                        timeOfData = now
+                        fetchWeather()
+                    }
                 }
             }
             .sheet(isPresented: $showSettings) {
@@ -2187,7 +2221,9 @@ struct FrejView: View {
     }
     func startLocationTracking() {
         do {
+            #if os(iOS)
             locationProvider.lm.allowsBackgroundLocationUpdates = false
+            #endif
             try locationProvider.start()
         }
         catch {
@@ -2325,8 +2361,10 @@ struct FrejView: View {
 }
 
 
+#if !os(Android)
 struct Previews_FrejView_Previews: PreviewProvider {
     static var previews: some View {
         FrejView(weatherSource: .fake)
     }
 }
+#endif

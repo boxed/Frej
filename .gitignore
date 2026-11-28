@@ -1,1 +1,15 @@
 build
+.build/
+.DS_Store
+
+# Scratch space
+tmp/
+
+# Android (Skip) build
+.swiftpm/
+.gradle/
+.kotlin/
+Android/build/
+local.properties
+Android/app/keystore.jks
+Android/app/keystore.properties

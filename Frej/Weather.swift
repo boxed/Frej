@@ -163,7 +163,7 @@ struct Weather {
         self.cloudCover = cloudCover
 
         self.circleSegmentColor = rainMillimeter > 0 ? rainColor : .white
-        self.circleSegmentWidth = max(1, CGFloat(log(rainMillimeter) * 10))
+        self.circleSegmentWidth = max(1, CGFloat(log(Double(rainMillimeter)) * 10))
         self.textColor = _textColor(isDay: isDay, weatherType: weatherType)
         // Overcast clouds shade continuously with cloud cover; everything else keeps its fixed colour.
         if weatherType == .cloud && cloudCover > 0 {

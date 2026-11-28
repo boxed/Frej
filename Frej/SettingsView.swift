@@ -1,14 +1,23 @@
 import SwiftUI
+#if canImport(CoreLocation)
 import CoreLocation
+#endif
+
+#if os(Android)
+// systemGray6 in dark mode
+private let searchFieldBackground = Color(red: 0.110, green: 0.110, blue: 0.118)
+#else
+private let searchFieldBackground = Color(.systemGray6)
+#endif
 
 struct SettingsView: View {
-    @ObservedObject var userSettings: UserSettings
+    @Bindable var userSettings: UserSettings
     @Binding var gpsLocation: SavedLocation?
     @Environment(\.dismiss) var dismiss
-    @State private var showAddLocation = false
+    @State var showAddLocation = false
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             List {
                 Section(header: Text("Temperature")) {
                     Picker("Unit", selection: $userSettings.unit) {
@@ -65,12 +74,15 @@ struct SettingsView: View {
             .listStyle(InsetGroupedListStyle())
             #endif
             .navigationTitle("Settings")
-            #if os(iOS) || targetEnvironment(macCatalyst)
+            #if os(iOS) || targetEnvironment(macCatalyst) || os(Android)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // Android has no EditButton; its list rows are swiped away to delete them instead
+                #if !os(Android)
                 ToolbarItem(placement: .navigationBarLeading) {
                     EditButton()
                 }
+                #endif
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { dismiss() }
                 }
@@ -93,19 +105,20 @@ struct SettingsView: View {
 }
 
 struct AddLocationView: View {
-    @ObservedObject var userSettings: UserSettings
+    var userSettings: UserSettings
     @Environment(\.dismiss) var dismiss
 
-    @State private var searchText = ""
-    @State private var searchResults: [CLPlacemark] = []
-    @State private var isSearching = false
-    @State private var searchTask: Task<Void, Never>?
-    @FocusState private var isSearchFieldFocused: Bool
+    @State var searchText = ""
+    @State var searchResults: [CLPlacemark] = []
+    @State var isSearching = false
+    @State var searchTask: Task<Void, Never>?
+    // Not private, since Skip can't bridge a private @FocusState
+    @FocusState var isSearchFieldFocused: Bool
 
     private let geocoder = CLGeocoder()
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack {
                 HStack {
                     Image(systemName: "magnifyingglass")
@@ -139,7 +152,7 @@ struct AddLocationView: View {
                     }
                 }
                 .padding()
-                .background(Color(.systemGray6))
+                .background(searchFieldBackground)
                 .cornerRadius(10)
                 .padding()
 
@@ -167,7 +180,7 @@ struct AddLocationView: View {
                 }
             }
             .navigationTitle("Add Location")
-            #if os(iOS) || targetEnvironment(macCatalyst)
+            #if os(iOS) || targetEnvironment(macCatalyst) || os(Android)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {

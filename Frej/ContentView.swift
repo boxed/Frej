@@ -8,8 +8,10 @@ struct ContentView: View {
     }
 }
 
+#if !os(Android)
 struct ContentView_Previews: PreviewProvider {
     static var previews: some View {
         ContentView()
     }
 }
+#endif

@@ -6,6 +6,8 @@
 //  Copyright © 2019 himbeles. All rights reserved.
 //
 
+// Not on Android, where AndroidSupport.swift has a LocationProvider of its own
+#if !os(Android)
 import Foundation
 import CoreLocation
 import Combine
@@ -203,3 +205,4 @@ extension CLAuthorizationStatus {
         }
     }
 }
+#endif

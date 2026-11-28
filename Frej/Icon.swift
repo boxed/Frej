@@ -157,7 +157,7 @@ struct Icon : View {
     @State var timeOfData : Date = Date.init(timeIntervalSince1970: 0)
     @State var currentLocation : String = ""
     @State var showUnitChooser = false
-    @ObservedObject var userSettings = UserSettings()
+    @State var userSettings = UserSettings()
 
     var body: some View {
         let chunkiness = 15.0
