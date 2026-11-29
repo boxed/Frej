@@ -81,7 +81,7 @@ Open-Meteo (`https://api.open-meteo.com/v1/forecast`), no auth, called with `tim
 
 The same Swift sources are compiled for Android with [Skip](https://skip.dev) in Fuse (native) mode, as in the Levels project: Swift is cross-compiled with the Swift SDK for Android and SwiftUI is rendered through Jetpack Compose. The iOS app still builds from `Frej.xcodeproj`, which knows nothing about the package.
 
-- `Package.swift` (root) has a `Frej` target with `path: "Frej"` and an explicit `sources:` list. A new shared source file must be added to **both** the Xcode target and that list. `Frej/SkipRoot.swift` holds the bridged root view and app delegate that `Android/app/src/main/kotlin/Main.kt` starts from; `Skip.env` holds the shared name, id (`net.kodare.sunhail`) and version.
+- `Package.swift` (root) has a `Frej` target with `path: "Frej"` and an explicit `sources:` list. A new shared source file must be added to **both** the Xcode target and that list. `Frej/SkipRoot.swift` holds the bridged root view and app delegate that `Android/app/src/main/kotlin/Main.kt` starts from; `Skip.env` holds the shared name, ids and version. The Android app id is `net.kodare.frej` (`ANDROID_APPLICATION_ID`, permanent on Google Play), unlike the iOS bundle id `net.kodare.sunhail`.
 - Platform splits use `#if os(Android)`. Skip lacks several APIs Frej uses, with stand-ins compiled only on Android:
   - `Canvas` (most of the dial): `Frej/AndroidCanvas.swift` records the drawing into a display list that `Frej/Skip/DisplayListCanvas.kt` replays on a Compose canvas. Paths drawn in a Canvas are built as `CanvasPath` (a typealias for `Path` on iOS), because Skip's `Path` can't be read back.
   - CoreLocation, `CLGeocoder`, the bit of Combine used for locations, `TimelineView`, `#colorLiteral` and reading a `Color`'s components: `Frej/AndroidSupport.swift`. Location and geocoding use the platform `LocationManager` and `Geocoder` (no Google Play services) in `Frej/Skip/AndroidLocation.kt`. Android's geocoder has no locality in Sweden and the UK, so the town is taken from the formatted address there.
@@ -102,7 +102,7 @@ export SKIPLOCAL="" PATH=~/.swiftly/bin:$PATH JAVA_HOME=/opt/homebrew/opt/openjd
 gradle -p Android assembleDebug     # APKs land in .build/Android/app/outputs/apk/
 SKIP_EXPORT_ARCHS=aarch64 gradle -p Android assembleRelease   # 64-bit ARM only, for installing on a phone
 adb install -r .build/Android/app/outputs/apk/release/app-release.apk
-adb shell am start -n net.kodare.sunhail/frej.module.MainActivity
+adb shell am start -n net.kodare.frej/frej.module.MainActivity
 ```
 
 Release builds compile everything for three ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`), so they are slow; `SKIP_EXPORT_ARCHS` limits that for local installs. The 32-bit `armeabi-v7a` build is where 64-bit integer literals overflow `Int`. Without `Android/app/keystore.properties` release builds are signed with the debug key.
