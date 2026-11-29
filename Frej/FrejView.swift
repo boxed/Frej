@@ -2326,7 +2326,11 @@ struct FrejView: View {
         DispatchQueue.main.async {
             self.loadStateByLocation[location.id] = .loading
 
-            let s = "https://api.open-meteo.com/v1/forecast?latitude=\(location.latitude)&longitude=\(location.longitude)&hourly=temperature_2m,apparent_temperature,precipitation,weathercode,cloudcover,windspeed_10m,uv_index&past_days=1&daily=sunrise,sunset&timezone=auto&timeformat=unixtime"
+            // Rounded to about a kilometer, which is as fine as the forecast models get, so where exactly the phone is
+            // doesn't leave it
+            let latitude = (location.latitude * 100).rounded() / 100
+            let longitude = (location.longitude * 100).rounded() / 100
+            let s = "https://api.open-meteo.com/v1/forecast?latitude=\(latitude)&longitude=\(longitude)&hourly=temperature_2m,apparent_temperature,precipitation,weathercode,cloudcover,windspeed_10m,uv_index&past_days=1&daily=sunrise,sunset&timezone=auto&timeformat=unixtime"
 
             guard let url = URL(string: s) else {
                 self.loadStateByLocation[location.id] = .failed

@@ -24,7 +24,8 @@ import org.json.JSONObject
 import skip.foundation.ProcessInfo
 import skip.ui.UIApplication
 
-/// Reports the phone's location while the app is in the foreground, asking for permission the first time.
+/// Reports the phone's location while the app is in the foreground, asking for permission the first time. Only the
+/// approximate location, which is all a forecast needs, and doesn't pinpoint the user (the app has a young audience).
 object FrejLocation {
     private const val PERMISSION_REQUEST = 7301
     // Like LocationProvider on iOS with its 10 m distance filter, but a weather forecast doesn't change over a few
@@ -46,7 +47,7 @@ object FrejLocation {
         } else {
             ActivityCompat.requestPermissions(
                 activity,
-                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION),
                 PERMISSION_REQUEST
             )
         }
@@ -76,8 +77,7 @@ object FrejLocation {
     }
 
     private fun hasPermission(context: Context): Boolean =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     @Suppress("MissingPermission")
     private fun listen(context: Context) {
@@ -86,7 +86,8 @@ object FrejLocation {
         val providers = manager.getProviders(true)
         // Start from the freshest location any provider already has, so the weather shows up right away
         providers.mapNotNull { manager.getLastKnownLocation(it) }.maxByOrNull { it.time }?.let { deliver(it) }
-        val provider = listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+        // Not GPS, which needs the precise location permission
+        val provider = listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
             .firstOrNull { it in providers } ?: return
         manager.requestLocationUpdates(provider, MIN_INTERVAL_MS, MIN_DISTANCE_M, listener, Looper.getMainLooper())
         listening = true
