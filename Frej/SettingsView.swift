@@ -68,6 +68,11 @@ struct SettingsView: View {
                 Section {
                     Link("Weather data by Open-Meteo.com", destination: URL(string: "https://open-meteo.com/")!)
                         .foregroundColor(.gray)
+                    #if os(Android)
+                    // Google Play wants the privacy policy linked from inside the app
+                    Link("Privacy policy", destination: URL(string: "https://kodare.net/ios_privacy_policy.html")!)
+                        .foregroundColor(.gray)
+                    #endif
                 }
             }
             #if os(iOS) || targetEnvironment(macCatalyst)
