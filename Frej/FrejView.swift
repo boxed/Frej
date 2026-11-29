@@ -1782,6 +1782,7 @@ struct FrejView: View {
     @State var showUnitChooser = false
     @State var showSettings = false
     @State var gpsLocation: SavedLocation?
+    @State var isLookingUpGPSName = false
     @State var dragOffset: CGFloat = 0
     @State var selectedDay: Int = 0
     @State var userSettings = UserSettings()
@@ -2249,50 +2250,59 @@ struct FrejView: View {
                 movedFar = true
             }
 
-            guard movedFar else { return }
+            // A location without a name yet, because looking it up failed (say the phone was offline), gets another try
+            // at every fix, one lookup at a time, even without a move
+            let needsName = !movedFar && self.gpsLocation?.name.isEmpty == true && !self.isLookingUpGPSName
+            guard movedFar || needsName else { return }
 
             // Reuse the existing GPS UUID so per-location caches survive across updates.
             let id = self.gpsLocation?.id ?? UUID()
 
-            // Persist the new coordinates, clear the cache, and refetch immediately
-            // — before (and independent of) the reverse geocode. Reverse geocoding
-            // is slow, rate-limited, and often fails in the background, which is
-            // exactly when a significant location change happens. Gating the refresh
-            // on it would leave the widget stuck on stale data for the old location.
-            // The successful fetch calls WidgetReloader.reload(), so the widget
-            // refreshes as soon as fresh weather for the new location arrives. The
-            // name carries over from the previous fix until the geocode refines it.
-            let newGPSLocation = SavedLocation(
-                id: id,
-                name: self.gpsLocation?.name ?? "",
-                latitude: loc.coordinate.latitude,
-                longitude: loc.coordinate.longitude,
-                isGPS: true
-            )
-            self.gpsLocation = newGPSLocation
-            SharedStore.saveGPSLocation(newGPSLocation)
-            self.lastFetchedByLocation[id] = nil
+            if movedFar {
+                // Persist the new coordinates, clear the cache, and refetch immediately
+                // — before (and independent of) the reverse geocode. Reverse geocoding
+                // is slow, rate-limited, and often fails in the background, which is
+                // exactly when a significant location change happens. Gating the refresh
+                // on it would leave the widget stuck on stale data for the old location.
+                // The successful fetch calls WidgetReloader.reload(), so the widget
+                // refreshes as soon as fresh weather for the new location arrives. The
+                // name carries over from the previous fix until the geocode refines it.
+                let newGPSLocation = SavedLocation(
+                    id: id,
+                    name: self.gpsLocation?.name ?? "",
+                    latitude: loc.coordinate.latitude,
+                    longitude: loc.coordinate.longitude,
+                    isGPS: true
+                )
+                self.gpsLocation = newGPSLocation
+                SharedStore.saveGPSLocation(newGPSLocation)
+                self.lastFetchedByLocation[id] = nil
 
-            self.fetchWeatherForLocation(newGPSLocation)
+                self.fetchWeatherForLocation(newGPSLocation)
 
-            for location in self.userSettings.savedLocations {
-                self.fetchWeatherForLocation(location)
+                for location in self.userSettings.savedLocations {
+                    self.fetchWeatherForLocation(location)
+                }
             }
 
+            // The coordinates the weather is for: the new ones after a move, otherwise the saved ones
+            let saved = self.gpsLocation!
+            self.isLookingUpGPSName = true
             let geocoder = CLGeocoder()
             geocoder.reverseGeocodeLocation(loc) { (placemarks, error) in
+                self.isLookingUpGPSName = false
                 guard error == nil, let firstLocation = placemarks?.first else { return }
                 let locationName = firstLocation.locality ?? ""
                 currentLocation = locationName
 
-                // Update just the display name, keeping the coordinates already saved
-                // above. Persist to the shared store and nudge the widget so it picks
-                // up the new location name.
+                // Update just the display name, keeping the coordinates already saved.
+                // Persist to the shared store and nudge the widget so it picks up the
+                // new location name.
                 let named = SavedLocation(
                     id: id,
                     name: locationName,
-                    latitude: loc.coordinate.latitude,
-                    longitude: loc.coordinate.longitude,
+                    latitude: saved.latitude,
+                    longitude: saved.longitude,
                     isGPS: true
                 )
                 self.gpsLocation = named
